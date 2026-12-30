@@ -1,0 +1,51 @@
+# 从公开发布记录取回签名包。没有仓库写权限，也不接收签名密钥。
+name: Verify and publish XrayC downloads
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: signed-downloads
+  cancel-in-progress: false
+jobs:
+  files:
+    if: github.repository == 'suiyuebaobao/XrayC-Downloads' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: suiyuebaobao/XrayC
+          ref: a6ef6dd04acd3cdb88c2deb4aa87b0e60894ff18
+          path: source
+          persist-credentials: false
+      - name: Check origin, history, signatures, layers and size
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -IB build.py "$RUNNER_TEMP/site"
+          tar --format=posix -C "$RUNNER_TEMP/site" -cf "$RUNNER_TEMP/artifact.tar" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    needs: files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
